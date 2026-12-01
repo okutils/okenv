@@ -28,7 +28,7 @@ okenv 支持在以下平台运行。配置中的 `os` 和 `arch` 也使用表中
 
 ### 安装
 
-安装 Go 工具链（`>=1.25`）之后运行：
+安装 Go 工具链（`>=1.27.4`）之后运行：
 
 ```bash
 go install github.com/okutils/okenv/cmd/okenv@latest
