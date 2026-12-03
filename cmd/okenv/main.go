@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"regexp"
 	"runtime"
 	"runtime/debug"
 
@@ -68,7 +69,8 @@ func run(arguments []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		flagSet.SetOutput(&buffer)
 		flagSet.PrintDefaults()
 		flagSet.SetOutput(io.Discard)
-		return bytes.ReplaceAll(buffer.Bytes(), []byte("\n  -"), []byte("\n  --"))
+		longOption := regexp.MustCompile(`(?m)^  -([^[:space:]]{2,})`)
+		return longOption.ReplaceAll(buffer.Bytes(), []byte("  --$1"))
 	}
 	argumentError := func(operationError error) error { return fmt.Errorf("%w\n%s", operationError, usage()) }
 	if operationError := flagSet.Parse(arguments); operationError != nil {
