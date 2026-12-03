@@ -236,6 +236,9 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 }
 
 func checkEnvironment(options parser.Options, path string, environment []string) error {
+	if len(options.CheckEnv) == 0 {
+		return nil
+	}
 	values := make(map[string]string, len(environment))
 	normalize := func(name string) string {
 		if runtime.GOOS == "windows" {
