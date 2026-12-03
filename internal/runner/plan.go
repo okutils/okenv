@@ -36,14 +36,20 @@ type PlannedCommand struct {
 	Timeout     *string  `json:"timeout,omitempty"`
 }
 
-func Select(script parser.Script, operatingSystem, architecture string) (parser.Branch, int, bool) {
-	for index, override := range script.Overrides {
-		if override.IsMatch(operatingSystem, architecture) {
-			return override.Clone(), index, true
+func IsAvailable(script parser.Script, operatingSystem, architecture string) bool {
+	_, isAvailable := matchBranch(script, operatingSystem, architecture)
+	return isAvailable
+}
+
+func matchBranch(script parser.Script, operatingSystem, architecture string) (int, bool) {
+	for index := range script.Overrides {
+		if script.Overrides[index].IsMatch(operatingSystem, architecture) {
+			return index, true
 		}
 	}
-	return script.Clone(), -1, script.HasExecution() || len(script.Overrides) == 0
+	return -1, script.HasExecution() || len(script.Overrides) == 0
 }
+
 func Build(config *parser.Config, input, name, operatingSystem, architecture string) (*Plan, error) {
 	executionPlan, operationError := build(config, input, name, operatingSystem, architecture)
 	if operationError != nil {
@@ -56,13 +62,15 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 	if !ok {
 		return nil, fmt.Errorf("script %q does not exist", name)
 	}
-	selectedBranch, index, isAvailable := Select(script, operatingSystem, architecture)
+	index, isAvailable := matchBranch(script, operatingSystem, architecture)
 	if !isAvailable {
 		return nil, fmt.Errorf("script %q is unavailable on %s/%s", name, operatingSystem, architecture)
 	}
 	path := parser.MapPath("scripts", name)
+	selectedBranch := &script.Branch
 	branch := "default"
 	if index >= 0 {
+		selectedBranch = &script.Overrides[index].Branch
 		path += fmt.Sprintf(".overrides[%d]", index)
 		branch = "override"
 	}
@@ -180,12 +188,16 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 				return nil, operationError
 			}
 		}
+		var timeout *string
+		if command.Timeout != nil {
+			timeout = new(*command.Timeout)
+		}
 		executionPlan.Commands = append(executionPlan.Commands, PlannedCommand{
 			Command:     command.Command,
 			Args:        arguments,
 			Cwd:         cwd,
 			IgnoreError: command.IgnoreError,
-			Timeout:     command.Timeout,
+			Timeout:     timeout,
 		})
 	}
 	prepareEnvironment := func(cwd string) ([]string, error) {

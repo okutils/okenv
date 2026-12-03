@@ -43,6 +43,8 @@ type Branch struct {
 	Timeout     *string                  `json:"timeout"`
 }
 
+func (branch Branch) HasExecution() bool { return branch.Command != nil || branch.Commands != nil }
+
 type Script struct {
 	Branch
 	Description string     `json:"description"`

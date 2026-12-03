@@ -31,7 +31,7 @@ func listBody(config *parser.Config, operatingSystem, architecture, format strin
 
 	for _, name := range names {
 		script := config.Scripts[name]
-		_, _, isAvailable := runner.Select(script, operatingSystem, architecture)
+		isAvailable := runner.IsAvailable(script, operatingSystem, architecture)
 		items = append(items, listItem{Name: name, Description: script.Description, Available: isAvailable})
 	}
 
