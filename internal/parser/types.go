@@ -24,6 +24,8 @@ type EnvOverride struct {
 }
 
 type Command struct {
+	cwdError    error
+	Cwd         *string  `json:"cwd"`
 	Command     string   `json:"command"`
 	Args        []string `json:"args"`
 	IgnoreError bool     `json:"ignoreError"`

@@ -20,12 +20,20 @@ type Context struct {
 	Branch string `json:"branch"`
 }
 type Plan struct {
+	Context  Context          `json:"context"`
+	Script   string           `json:"script"`
+	Cwd      string           `json:"cwd"`
+	Env      []string         `json:"env"`
+	Commands []PlannedCommand `json:"commands"`
+}
+
+type PlannedCommand struct {
 	environment []string
-	Context     Context          `json:"context"`
-	Script      string           `json:"script"`
-	Cwd         string           `json:"cwd"`
-	Env         []string         `json:"env"`
-	Commands    []parser.Command `json:"commands"`
+	Command     string   `json:"command"`
+	Args        []string `json:"args"`
+	Cwd         string   `json:"cwd"`
+	IgnoreError bool     `json:"ignoreError"`
+	Timeout     *string  `json:"timeout,omitempty"`
 }
 
 func Select(script parser.Script, operatingSystem, architecture string) (parser.Branch, int, bool) {
@@ -66,7 +74,7 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		Context:  Context{Config: absolutePath, OS: operatingSystem, Arch: architecture, Branch: branch},
 		Script:   name,
 		Env:      []string{},
-		Commands: []parser.Command{},
+		Commands: []PlannedCommand{},
 	}
 	commands := selectedBranch.Commands
 	isSingle := selectedBranch.Command != nil
@@ -127,27 +135,32 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 			executionPlan.Env = append(executionPlan.Env, entryName+"="+expanded)
 		}
 	}
-	executionPlan.Cwd = filepath.Dir(absolutePath)
-	if selectedBranch.Cwd != nil {
-		executionPlan.Cwd = os.ExpandEnv(*selectedBranch.Cwd)
-		if operationError := checkExecution(
-			executionPlan.Cwd,
-			path+".cwd",
-			"working directory",
-		); operationError != nil {
-			return nil, operationError
+	configDir := filepath.Dir(absolutePath)
+	resolveCwd := func(value *string, fallback, fieldPath string) (string, error) {
+		cwd := fallback
+		if value != nil {
+			cwd = os.ExpandEnv(*value)
+			if err := checkExecution(cwd, fieldPath, "working directory"); err != nil {
+				return "", err
+			}
+			if cwd != "" && !filepath.IsAbs(cwd) {
+				cwd = filepath.Join(configDir, cwd)
+			}
 		}
-		if executionPlan.Cwd != "" && !filepath.IsAbs(executionPlan.Cwd) {
-			executionPlan.Cwd = filepath.Join(filepath.Dir(absolutePath), executionPlan.Cwd)
-		}
+		return cwd, checkExecution(cwd, fieldPath, "working directory")
 	}
-	if operationError := checkExecution(executionPlan.Cwd, path+".cwd", "working directory"); operationError != nil {
+	executionPlan.Cwd, operationError = resolveCwd(selectedBranch.Cwd, configDir, path+".cwd")
+	if operationError != nil {
 		return nil, operationError
 	}
 	for index, command := range commands {
 		commandPath := path
 		if !isSingle {
 			commandPath += fmt.Sprintf(".commands[%d]", index)
+		}
+		cwd, err := resolveCwd(command.Cwd, executionPlan.Cwd, commandPath+".cwd")
+		if err != nil {
+			return nil, err
 		}
 		command.Command = os.ExpandEnv(command.Command)
 		if command.Command == "" {
@@ -167,24 +180,47 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 				return nil, operationError
 			}
 		}
-		command.Args = arguments
-		executionPlan.Commands = append(executionPlan.Commands, command)
+		executionPlan.Commands = append(executionPlan.Commands, PlannedCommand{
+			Command:     command.Command,
+			Args:        arguments,
+			Cwd:         cwd,
+			IgnoreError: command.IgnoreError,
+			Timeout:     command.Timeout,
+		})
 	}
-	// Let os/exec prepare PWD before applying explicit configuration, then
-	// normalize duplicates and platform-specific entries using the same API.
-	process := &exec.Cmd{Dir: executionPlan.Cwd}
-	process.Env = append(process.Environ(), executionPlan.Env...)
-	executionPlan.environment = process.Environ()
-	for _, layer := range []struct {
-		options parser.Options
-		path    string
-	}{
-		{options: config.Options, path: "options"},
-		{options: selectedBranch.Options, path: path + ".options"},
-	} {
-		if err := checkEnvironment(layer.options, layer.path, executionPlan.environment); err != nil {
+	prepareEnvironment := func(cwd string) ([]string, error) {
+		// Let os/exec prepare PWD before applying explicit configuration.
+		process := &exec.Cmd{Dir: cwd}
+		process.Env = append(process.Environ(), executionPlan.Env...)
+		environment := process.Environ()
+		for _, layer := range []struct {
+			options parser.Options
+			path    string
+		}{
+			{options: config.Options, path: "options"},
+			{options: selectedBranch.Options, path: path + ".options"},
+		} {
+			if err := checkEnvironment(layer.options, layer.path, environment); err != nil {
+				return nil, err
+			}
+		}
+		return environment, nil
+	}
+	if len(executionPlan.Commands) == 0 {
+		if _, err := prepareEnvironment(executionPlan.Cwd); err != nil {
 			return nil, err
 		}
+	}
+	for index := range executionPlan.Commands {
+		command := &executionPlan.Commands[index]
+		environment, err := prepareEnvironment(command.Cwd)
+		if err != nil {
+			if isSingle {
+				return nil, err
+			}
+			return nil, fmt.Errorf("%s.commands[%d]: %w", path, index, err)
+		}
+		command.environment = environment
 	}
 	return executionPlan, nil
 }

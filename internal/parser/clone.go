@@ -14,6 +14,7 @@ func (branch Branch) Clone() Branch {
 	branch.Commands = slices.Clone(branch.Commands)
 	for index := range branch.Commands {
 		branch.Commands[index].Args = slices.Clone(branch.Commands[index].Args)
+		branch.Commands[index].Cwd = clonePointer(branch.Commands[index].Cwd)
 		branch.Commands[index].Timeout = clonePointer(branch.Commands[index].Timeout)
 	}
 	if branch.Env == nil {

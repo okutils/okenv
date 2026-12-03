@@ -49,8 +49,8 @@ func Execute(executionPlan *Plan, stdin io.Reader, stdout, stderr io.Writer, hoo
 				return err
 			}
 		}
-		process.Dir = executionPlan.Cwd
-		process.Env = executionPlan.environment
+		process.Dir = command.Cwd
+		process.Env = command.environment
 		process.Stdin = stdin
 		process.Stdout = stdout
 		process.Stderr = stderr

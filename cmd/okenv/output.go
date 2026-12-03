@@ -115,6 +115,11 @@ func commandBody(executionPlan *runner.Plan, index int) []byte {
 	var buffer bytes.Buffer
 	command := executionPlan.Commands[index]
 	fmt.Fprintf(&buffer, "\ncommand %d:\n  command: %s\n", index+1, strconv.Quote(command.Command))
+	fmt.Fprintf(&buffer, "  cwd: %s", strconv.Quote(command.Cwd))
+	if command.Cwd == "" {
+		fmt.Fprint(&buffer, " (invocation directory)")
+	}
+	fmt.Fprintln(&buffer)
 	if len(command.Args) == 0 {
 		fmt.Fprintln(&buffer, "  args: []")
 	}

@@ -464,6 +464,13 @@
         "args": {
           "$ref": "#/$defs/args"
         },
+        "cwd": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "Inherits the branch working directory when omitted or null. Relative paths are based on the config directory. An empty value after expansion uses the invocation directory."
+        },
         "ignoreError": {
           "type": [
             "boolean",

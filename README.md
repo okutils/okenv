@@ -189,7 +189,23 @@ okenv 不自动创建目录。`args` 中的路径由目标程序解释，不会�
 
 默认遇到失败就停止。
 
-同一个脚本中，`command` 和 `commands` 只能二选一。命令组外层的 `cwd` 和 `env` 对所有条目生效，每个条目支持 `command`、`args`、`ignoreError` 和 `timeout`。
+同一个脚本中，`command` 和 `commands` 只能二选一。命令组共用外层的 `env` 和 `cwd`，每条命令也可以用自己的 `cwd` 覆盖工作目录（路径规则同上，省略或为 `null` 时沿用外层目录）。
+
+例如，配置文件在仓库根目录时，可以依次在 `frontend` 和 `backend` 目录构建：
+
+```json
+{
+  "scripts": {
+    "build": {
+      "cwd": "./frontend",
+      "commands": [
+        { "command": "npm", "args": ["run", "build"] },
+        { "command": "go", "args": ["build", "./..."], "cwd": "./backend" }
+      ]
+    }
+  }
+}
+```
 
 每条命令在独立进程中运行，执行过程中对环境变量或工作目录的修改不会传到下一条。需要共享 Shell 状态时，将相关操作放在同一次 Shell 调用或同一个脚本文件中。
 
@@ -418,7 +434,7 @@ okenv --run serve
 
 运行 `okenv --run check` 即可检查 `API_TOKEN`。规则应写在脚本或命令组外层，不能写在 `commands` 的单条命令中。
 
-运行和 `--dry-run` 都会检查环境值，`--list` 不会。检查失败时返回 `125`，不启动任何命令，也不受 `ignoreError` 影响。错误会指出规则位置和原因，不显示变量实际值；预览和 verbose 的显示范围见[输出通道与敏感信息](#输出通道与敏感信息)。其他边界情况见[环境变量检查规则](#环境变量检查规则)。
+运行和 `--dry-run` 都会检查每条命令的环境值，`--list` 不会。检查失败时返回 `125`，不启动任何命令，也不受 `ignoreError` 影响。错误会指出规则位置和原因，不显示变量实际值；预览和 verbose 的显示范围见[输出通道与敏感信息](#输出通道与敏感信息)。其他边界情况见[环境变量检查规则](#环境变量检查规则)。
 
 ### PATH 与程序查找
 
@@ -701,7 +717,7 @@ okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 
 | `options.checkEnv` | 对象         | 当前执行分支的环境变量检查规则                   |
 | `overrides`        | 平台分支数组 | 仅属于脚本；默认无覆盖                           |
 
-命令组条目支持 `command`、`args`、`ignoreError` 和 `timeout`。`args`、`ignoreError` 和 `timeout` 只能与单命令 `command` 搭配使用；使用 `commands` 或未设置 `command` 时不能在外层填写这三个字段。
+命令组条目支持 `command`、`args`、`cwd`、`ignoreError` 和 `timeout`。`args`、`ignoreError` 和 `timeout` 只能与单命令 `command` 搭配使用；使用 `commands` 或未设置 `command` 时不能在外层填写这三个字段。
 
 空脚本和空默认分支的区别见[空脚本与空命令组](#空脚本与空命令组)及[未匹配平台时的行为](#未匹配平台时的行为)。
 
@@ -734,7 +750,7 @@ okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 
 
 枚举和正则不展开环境变量，也不去除空白。正则始终要求匹配整个值，换行匹配和 `(?s)`、`(?m)` 等模式标记见 Go `regexp` 语法。
 
-检查名称没有额外的格式限制；Windows 上名称不区分大小写。设置了非空工作目录时，子进程环境中的 `PWD` 会同步更新为该目录（显式配置 `PWD` 时以配置值为准）。
+检查名称没有额外的格式限制；Windows 上名称不区分大小写。在 macOS 和 Linux 上，设置非空工作目录会同步更新每条命令的 `PWD`（显式配置 `PWD` 时以配置值为准）。
 
 空脚本和空命令组也会检查环境。检查在执行计划校验通过后进行，遇到首个失败就停止。必填错误中的 `missing` 表示变量不存在，`empty` 表示值为空字符串。
 
@@ -782,13 +798,14 @@ okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 
     {
       "command": "node",
       "args": ["--version"],
+      "cwd": "/workspace",
       "ignoreError": false
     }
   ]
 }
 ```
 
-`context.config` 是配置入口的绝对路径，`branch` 为 `default` 或 `override`。`cwd` 为空字符串时表示使用调用目录；`command` 是展开后的配置值，不是查找后得到的程序路径。
+`context.config` 是配置入口的绝对路径，`branch` 为 `default` 或 `override`。顶层 `cwd` 为默认工作目录，`commands[].cwd` 为各条命令的工作目录，为空字符串时表示使用调用目录；`command` 是展开后的配置值，不是查找后得到的程序路径。
 
 单命令也放在 `commands` 数组中。设置了 `timeout` 的命令，JSON 预览、文本预览和 verbose 输出都会显示配置中的原始字符串；未设置时不输出该字段。空集合输出 `[]`，空字符串和 `false` 会保留。供机器读取时，请使用 JSON 字段，不要解析文本展示或错误消息。
 

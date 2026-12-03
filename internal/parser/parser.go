@@ -69,13 +69,18 @@ func (command *Command) UnmarshalJSON(data []byte) error {
 	decoded := struct {
 		*plainCommand
 
-		Options Options `json:"options"`
+		Options Options         `json:"options"`
+		Cwd     json.RawMessage `json:"cwd"`
 	}{plainCommand: (*plainCommand)(command)}
 	if err := json.Unmarshal(data, &decoded); err != nil {
 		return err
 	}
 	if decoded.Options.CheckEnv != nil {
 		return fmt.Errorf("commands entries do not support options.checkEnv")
+	}
+	// Defer a cwd type error so validation can report the command index.
+	if decoded.Cwd != nil {
+		command.cwdError = json.Unmarshal(decoded.Cwd, &command.Cwd)
 	}
 	return nil
 }
@@ -94,6 +99,9 @@ func validateBranch(branch Branch, fieldPath string) error {
 		return fmt.Errorf("%s.timeout: %w", fieldPath, err)
 	}
 	for index, command := range branch.Commands {
+		if command.cwdError != nil {
+			return fmt.Errorf("%s.commands[%d].cwd: %w", fieldPath, index, command.cwdError)
+		}
 		if err := validateTimeout(command.Timeout); err != nil {
 			return fmt.Errorf("%s.commands[%d].timeout: %w", fieldPath, index, err)
 		}
