@@ -100,10 +100,8 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 			},
 		}
 	}
-	shouldCheckNUL := operatingSystem == "windows" || operatingSystem == "linux" || operatingSystem == "darwin" ||
-		operatingSystem == "freebsd"
 	check := func(value, path, what string) error {
-		if shouldCheckNUL && strings.ContainsRune(value, 0) {
+		if strings.ContainsRune(value, 0) {
 			return fmt.Errorf("%s: %s contains NUL after environment expansion", path, what)
 		}
 		return nil

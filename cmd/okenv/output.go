@@ -50,29 +50,23 @@ func listBody(config *parser.Config, operatingSystem, architecture, format strin
 		' ',     /* flags */
 		0,
 	)
-	if _, operationError := fmt.Fprintln(tableWriter, "NAME\tAVAILABLE\tDESCRIPTION"); operationError != nil {
-		return nil, fmt.Errorf("write script list header: %w", operationError)
-	}
+	fmt.Fprintln(tableWriter, "NAME\tAVAILABLE\tDESCRIPTION")
 
 	for _, item := range items {
 		available := "no"
 		if item.Available {
 			available = "yes"
 		}
-		if _, operationError := fmt.Fprintf(
+		fmt.Fprintf(
 			tableWriter,
 			"%s\t%s\t%s\n",
 			strconv.Quote(item.Name),
 			available,
 			strconv.Quote(item.Description),
-		); operationError != nil {
-			return nil, fmt.Errorf("write script list row: %w", operationError)
-		}
+		)
 	}
 
-	if operationError := tableWriter.Flush(); operationError != nil {
-		return nil, fmt.Errorf("format script list: %w", operationError)
-	}
+	tableWriter.Flush()
 	return buffer.Bytes(), nil
 }
 
@@ -147,10 +141,7 @@ func jsonBody(value any) ([]byte, error) {
 }
 
 func write(writer io.Writer, data []byte) error {
-	bytesWritten, operationError := writer.Write(data)
-	if operationError == nil && bytesWritten != len(data) {
-		operationError = io.ErrShortWrite
-	}
+	_, operationError := writer.Write(data)
 	if operationError != nil {
 		return fmt.Errorf("write output: %w", operationError)
 	}
