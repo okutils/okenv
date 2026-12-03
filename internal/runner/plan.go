@@ -239,7 +239,7 @@ func checkEnvironment(options parser.Options, path string, environment []string)
 		if separator == 0 {
 			separator = strings.IndexByte(entry[1:], '=') + 1
 		}
-		if separator >= 0 {
+		if separator > 0 {
 			values[normalize(entry[:separator])] = entry[separator+1:]
 		}
 	}
