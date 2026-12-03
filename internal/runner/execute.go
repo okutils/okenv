@@ -13,7 +13,7 @@ import (
 
 type (
 	BeforeHook  func(index int) error
-	IgnoredHook func(index int, operationError error) error
+	IgnoredHook func(index int, err error) error
 	Hooks       struct {
 		Before  BeforeHook
 		Ignored IgnoredHook
@@ -22,12 +22,12 @@ type (
 
 func Execute(executionPlan *Plan, stdin io.Reader, stdout, stderr io.Writer, hooks Hooks) error {
 	for index, command := range executionPlan.Commands {
-		wrap := func(kind failure.Kind, operationError error) error {
-			return &failure.Error{Kind: kind, Script: executionPlan.Script, Command: index + 1, Err: operationError}
+		wrap := func(kind failure.Kind, err error) error {
+			return &failure.Error{Kind: kind, Script: executionPlan.Script, Command: index + 1, Err: err}
 		}
 		if hooks.Before != nil {
-			if operationError := hooks.Before(index); operationError != nil {
-				return wrap(failure.Own, operationError)
+			if err := hooks.Before(index); err != nil {
+				return wrap(failure.Own, err)
 			}
 		}
 		ctx := context.Background()
@@ -57,22 +57,22 @@ func Execute(executionPlan *Plan, stdin io.Reader, stdout, stderr io.Writer, hoo
 		process.Stdin = stdin
 		process.Stdout = stdout
 		process.Stderr = stderr
-		operationError := process.Run()
+		err := process.Run()
 		cancel()
 		// Run waits for the context watcher when the process has started.
-		if command.Timeout != nil && (killedOnTimeout || errors.Is(operationError, context.DeadlineExceeded)) {
+		if command.Timeout != nil && (killedOnTimeout || errors.Is(err, context.DeadlineExceeded)) {
 			return wrap(failure.Timeout, fmt.Errorf("timed out after %s", *command.Timeout))
 		}
-		if operationError != nil {
+		if err != nil {
 			var exit *exec.ExitError
-			if !errors.As(operationError, &exit) {
-				return wrap(failure.Start, operationError)
+			if !errors.As(err, &exit) {
+				return wrap(failure.Start, err)
 			}
 			if exit.ExitCode() < 0 || !command.IgnoreError {
-				return wrap(failure.Exit, operationError)
+				return wrap(failure.Exit, err)
 			}
 			if hooks.Ignored != nil {
-				if hookError := hooks.Ignored(index, operationError); hookError != nil {
+				if hookError := hooks.Ignored(index, err); hookError != nil {
 					return wrap(failure.Own, hookError)
 				}
 			}

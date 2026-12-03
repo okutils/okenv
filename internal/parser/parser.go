@@ -15,21 +15,21 @@ import (
 var _ json.Unmarshaler = (*Command)(nil)
 
 func Load(path string) (*Config, error) {
-	configFile, operationError := os.Open(path)
-	if operationError != nil {
-		return nil, fmt.Errorf("%q: open config: %w", path, operationError)
+	configFile, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("%q: open config: %w", path, err)
 	}
-	data, operationError := io.ReadAll(configFile)
+	data, err := io.ReadAll(configFile)
 	_ = configFile.Close()
-	if operationError != nil {
-		return nil, fmt.Errorf("%q: read config: %w", path, operationError)
+	if err != nil {
+		return nil, fmt.Errorf("%q: read config: %w", path, err)
 	}
 	var config Config
-	if operationError = json.Unmarshal(data, &config); operationError != nil {
-		return nil, fmt.Errorf("%q: decode config: %w", path, operationError)
+	if err = json.Unmarshal(data, &config); err != nil {
+		return nil, fmt.Errorf("%q: decode config: %w", path, err)
 	}
-	if operationError = config.Validate(); operationError != nil {
-		return nil, fmt.Errorf("%q: validate config: %w", path, operationError)
+	if err = config.Validate(); err != nil {
+		return nil, fmt.Errorf("%q: validate config: %w", path, err)
 	}
 	return &config, nil
 }
@@ -38,8 +38,8 @@ func (config *Config) Validate() error {
 	if err := validateOptions(config.Options, "options"); err != nil {
 		return err
 	}
-	if operationError := validateEnv(config.Env, "env"); operationError != nil {
-		return operationError
+	if err := validateEnv(config.Env, "env"); err != nil {
+		return err
 	}
 	for name, script := range config.Scripts {
 		fieldPath := MapPath("scripts", name)
@@ -47,17 +47,17 @@ func (config *Config) Validate() error {
 			(script.Cwd != nil || script.Env != nil || script.Args != nil || script.IgnoreError != nil || script.Options.CheckEnv != nil) {
 			return fmt.Errorf("%s: default execution fields have no default branch", fieldPath)
 		}
-		if operationError := validateBranch(script.Branch, fieldPath); operationError != nil {
-			return operationError
+		if err := validateBranch(script.Branch, fieldPath); err != nil {
+			return err
 		}
 		seen := map[string]bool{}
 		for index, override := range script.Overrides {
 			overridePath := fmt.Sprintf("%s.overrides[%d]", fieldPath, index)
-			if operationError := override.Validate(seen); operationError != nil {
-				return fmt.Errorf("%s: %w", overridePath, operationError)
+			if err := override.Validate(seen); err != nil {
+				return fmt.Errorf("%s: %w", overridePath, err)
 			}
-			if operationError := validateBranch(override.Branch, overridePath); operationError != nil {
-				return operationError
+			if err := validateBranch(override.Branch, overridePath); err != nil {
+				return err
 			}
 		}
 	}
@@ -132,8 +132,8 @@ func validateEnv(environment map[string]EnvDefinition, path string) error {
 		seen := map[string]bool{}
 		for index, override := range definition.Overrides {
 			overridePath := fmt.Sprintf("%s.overrides[%d]", fieldPath, index)
-			if operationError := override.Validate(seen); operationError != nil {
-				return fmt.Errorf("%s: %w", overridePath, operationError)
+			if err := override.Validate(seen); err != nil {
+				return fmt.Errorf("%s: %w", overridePath, err)
 			}
 			if override.Value == nil {
 				return fmt.Errorf("%s.value: value is required", overridePath)

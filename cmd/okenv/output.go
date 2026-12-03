@@ -43,12 +43,12 @@ func listBody(config *parser.Config, operatingSystem, architecture, format strin
 
 	var buffer bytes.Buffer
 	tableWriter := tabwriter.NewWriter(
-		&buffer, /* minWidth */
-		0,       /* tabWidth */
-		0,       /* padding */
-		2,       /* padCharacter */
-		' ',     /* flags */
-		0,
+		&buffer,
+		/* minWidth */ 0,
+		/* tabWidth */ 0,
+		/* padding */ 2,
+		/* padCharacter */ ' ',
+		/* flags */ 0,
 	)
 	fmt.Fprintln(tableWriter, "NAME\tAVAILABLE\tDESCRIPTION")
 

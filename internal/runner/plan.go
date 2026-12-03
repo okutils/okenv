@@ -51,9 +51,9 @@ func matchBranch(script parser.Script, operatingSystem, architecture string) (in
 }
 
 func Build(config *parser.Config, input, name, operatingSystem, architecture string) (*Plan, error) {
-	executionPlan, operationError := build(config, input, name, operatingSystem, architecture)
-	if operationError != nil {
-		return nil, fmt.Errorf("%q: %w", input, operationError)
+	executionPlan, err := build(config, input, name, operatingSystem, architecture)
+	if err != nil {
+		return nil, fmt.Errorf("%q: %w", input, err)
 	}
 	return executionPlan, nil
 }
@@ -74,9 +74,9 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		path += fmt.Sprintf(".overrides[%d]", index)
 		branch = "override"
 	}
-	absolutePath, operationError := filepath.Abs(input)
-	if operationError != nil {
-		return nil, fmt.Errorf("resolve config path: %w", operationError)
+	absolutePath, err := filepath.Abs(input)
+	if err != nil {
+		return nil, fmt.Errorf("resolve config path: %w", err)
 	}
 	executionPlan := &Plan{
 		Context:  Context{Config: absolutePath, OS: operatingSystem, Arch: architecture, Branch: branch},
@@ -132,11 +132,11 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 				continue
 			}
 			expanded := os.ExpandEnv(*value)
-			if operationError := check(entryName, environmentPath, "environment name"); operationError != nil {
-				return nil, operationError
+			if err := check(entryName, environmentPath, "environment name"); err != nil {
+				return nil, err
 			}
-			if operationError := check(expanded, valuePath, "environment value"); operationError != nil {
-				return nil, operationError
+			if err := check(expanded, valuePath, "environment value"); err != nil {
+				return nil, err
 			}
 			executionPlan.Env = append(executionPlan.Env, entryName+"="+expanded)
 		}
@@ -155,9 +155,9 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		}
 		return cwd, checkExecution(cwd, fieldPath, "working directory")
 	}
-	executionPlan.Cwd, operationError = resolveCwd(selectedBranch.Cwd, configDir, path+".cwd")
-	if operationError != nil {
-		return nil, operationError
+	executionPlan.Cwd, err = resolveCwd(selectedBranch.Cwd, configDir, path+".cwd")
+	if err != nil {
+		return nil, err
 	}
 	for index, command := range commands {
 		commandPath := path
@@ -172,18 +172,18 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		if command.Command == "" {
 			return nil, fmt.Errorf("%s.command: command is empty after environment expansion", commandPath)
 		}
-		if operationError := checkExecution(command.Command, commandPath+".command", "command"); operationError != nil {
-			return nil, operationError
+		if err := checkExecution(command.Command, commandPath+".command", "command"); err != nil {
+			return nil, err
 		}
 		arguments := make([]string, len(command.Args))
 		for argumentIndex, argument := range command.Args {
 			arguments[argumentIndex] = os.ExpandEnv(argument)
-			if operationError := checkExecution(
+			if err := checkExecution(
 				arguments[argumentIndex],
 				fmt.Sprintf("%s.args[%d]", commandPath, argumentIndex),
 				"argument",
-			); operationError != nil {
-				return nil, operationError
+			); err != nil {
+				return nil, err
 			}
 		}
 		var timeout *string
