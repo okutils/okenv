@@ -9,6 +9,7 @@ import (
 	"regexp/syntax"
 	"strconv"
 	"strings"
+	"time"
 )
 
 var _ json.Unmarshaler = (*Command)(nil)
@@ -86,10 +87,29 @@ func validateBranch(branch Branch, fieldPath string) error {
 	if branch.Command == nil && (branch.Args != nil || branch.IgnoreError != nil) {
 		return fmt.Errorf("%s: args and ignoreError require a single command", fieldPath)
 	}
+	if branch.Command == nil && branch.Timeout != nil {
+		return fmt.Errorf("%s.timeout: timeout requires a single command", fieldPath)
+	}
+	if err := validateTimeout(branch.Timeout); err != nil {
+		return fmt.Errorf("%s.timeout: %w", fieldPath, err)
+	}
+	for index, command := range branch.Commands {
+		if err := validateTimeout(command.Timeout); err != nil {
+			return fmt.Errorf("%s.commands[%d].timeout: %w", fieldPath, index, err)
+		}
+	}
 	if err := validateOptions(branch.Options, fieldPath+".options"); err != nil {
 		return err
 	}
 	return validateEnv(branch.Env, fieldPath+".env")
+}
+
+func validateTimeout(timeout *string) error {
+	if timeout == nil {
+		return nil
+	}
+	_, err := time.ParseDuration(*timeout)
+	return err
 }
 
 func validateEnv(environment map[string]EnvDefinition, path string) error {

@@ -26,6 +26,8 @@ func main() {
 	var executionFailure *failure.Error
 	if errors.As(operationError, &executionFailure) {
 		switch executionFailure.Kind {
+		case failure.Timeout:
+			code = 124
 		case failure.Start:
 			code = 126
 			if errors.Is(operationError, exec.ErrNotFound) {

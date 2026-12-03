@@ -25,6 +25,13 @@
     }
   },
   "$defs": {
+    "timeout": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Go time.ParseDuration syntax, for example 500ms or 2m30s. Omitted or null means no timeout. Zero and negative durations expire immediately."
+    },
     "args": {
       "type": [
         "array",
@@ -463,6 +470,9 @@
             "null"
           ]
         },
+        "timeout": {
+          "$ref": "#/$defs/timeout"
+        },
         "options": {
           "type": [
             "object",
@@ -520,6 +530,9 @@
           ],
           "description": "Ignore ordinary nonzero child exits only. Requires a single command."
         },
+        "timeout": {
+          "$ref": "#/$defs/timeout"
+        },
         "options": {
           "$ref": "#/$defs/options"
         }
@@ -573,6 +586,9 @@
                 "type": "null"
               },
               "ignoreError": {
+                "type": "null"
+              },
+              "timeout": {
                 "type": "null"
               }
             }

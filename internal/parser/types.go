@@ -27,6 +27,7 @@ type Command struct {
 	Command     string   `json:"command"`
 	Args        []string `json:"args"`
 	IgnoreError bool     `json:"ignoreError"`
+	Timeout     *string  `json:"timeout,omitempty"`
 }
 
 type Branch struct {
@@ -37,6 +38,7 @@ type Branch struct {
 	Cwd         *string                  `json:"cwd"`
 	Env         map[string]EnvDefinition `json:"env"`
 	IgnoreError *bool                    `json:"ignoreError"`
+	Timeout     *string                  `json:"timeout"`
 }
 
 type Script struct {

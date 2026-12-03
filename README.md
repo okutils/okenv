@@ -189,7 +189,7 @@ okenv 不自动创建目录。`args` 中的路径由目标程序解释，不会�
 
 默认遇到失败就停止。
 
-同一个脚本中，`command` 和 `commands` 只能二选一。命令组外层的 `cwd` 和 `env` 对所有条目生效，每个条目只支持 `command`、`args`、`ignoreError`。
+同一个脚本中，`command` 和 `commands` 只能二选一。命令组外层的 `cwd` 和 `env` 对所有条目生效，每个条目支持 `command`、`args`、`ignoreError` 和 `timeout`。
 
 每条命令在独立进程中运行，执行过程中对环境变量或工作目录的修改不会传到下一条。需要共享 Shell 状态时，将相关操作放在同一次 Shell 调用或同一个脚本文件中。
 
@@ -242,6 +242,14 @@ okenv 不自动创建目录。`args` 中的路径由目标程序解释，不会�
 > [!NOTE]
 >
 > Windows 上，取消任务也可能被 `ignoreError: true` 忽略，详见[标准输入输出与中断行为](#标准输入输出与中断行为)。
+
+### 限制单条命令的运行时间
+
+在单命令脚本或 `commands` 的条目中设置 `"timeout": "30s"`。计时从该条命令启动时开始，每条命令分别计时。命令组需要逐条设置 `timeout`，写在外层会报错。
+
+`timeout` 使用 Go 的 `time.ParseDuration` 解析，例如 `"500ms"`、`"2m30s"`。省略或写 `null` 表示不限时。零或负时长直接按超时处理，命令不会启动。加载配置时会检查所有脚本的 `timeout`，包括本次不运行的脚本；`timeout` 中的变量不会展开。
+
+超时后，okenv 强制结束它直接启动的进程（Unix 上发送 `SIGKILL`，Windows 上调用 `TerminateProcess`）。该进程派生的子孙进程不会被结束，可能继续运行。超时不受 `ignoreError` 影响：命令组立即停止，okenv 向 `stderr` 报告命令序号和时限，并返回 `124`。如果子进程自己以 `124` 退出，okenv 也返回 `124`，仅凭退出码无法区分这两种情况。
 
 ### 使用 Shell 语法
 
@@ -496,6 +504,7 @@ okenv 不会自行把相对 `command` 与 `cwd` 拼接。出于安全限制，�
 | `cwd`                   | 使用配置文件所在目录                |
 | `env`                   | 不注入脚本级变量，顶层 `env` 仍生效 |
 | `ignoreError`           | 使用 `false`                        |
+| `timeout`               | 不限时                              |
 | `options.checkEnv`      | 不检查默认分支规则，顶层规则仍生效  |
 
 覆盖分支需要的参数、工作目录和脚本级变量，都要在覆盖项中填写。所有分支共享的变量可以放在顶层 `env`；`description` 属于脚本本身，不受覆盖项影响。
@@ -688,10 +697,11 @@ okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 
 | `cwd`              | 字符串       | 省略或 `null` 使用配置目录；空字符串使用调用目录 |
 | `env`              | 对象         | 当前分支的环境变量；默认无注入项                 |
 | `ignoreError`      | 布尔值       | 单命令失败策略；默认 `false`                     |
+| `timeout`          | 时长字符串   | 单条命令时限；省略或 `null` 表示不限时           |
 | `options.checkEnv` | 对象         | 当前执行分支的环境变量检查规则                   |
 | `overrides`        | 平台分支数组 | 仅属于脚本；默认无覆盖                           |
 
-命令组条目只支持 `command`、`args` 和 `ignoreError`。`args` 和 `ignoreError` 只能与单命令 `command` 搭配使用；使用 `commands` 或未设置 `command` 时不能填写这两个字段。
+命令组条目支持 `command`、`args`、`ignoreError` 和 `timeout`。`args`、`ignoreError` 和 `timeout` 只能与单命令 `command` 搭配使用；使用 `commands` 或未设置 `command` 时不能在外层填写这三个字段。
 
 空脚本和空默认分支的区别见[空脚本与空命令组](#空脚本与空命令组)及[未匹配平台时的行为](#未匹配平台时的行为)。
 
@@ -780,7 +790,7 @@ okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 
 
 `context.config` 是配置入口的绝对路径，`branch` 为 `default` 或 `override`。`cwd` 为空字符串时表示使用调用目录；`command` 是展开后的配置值，不是查找后得到的程序路径。
 
-单命令也放在 `commands` 数组中。空集合输出 `[]`，空字符串和 `false` 会保留。供机器读取时，请使用 JSON 字段，不要解析文本展示或错误消息。
+单命令也放在 `commands` 数组中。设置了 `timeout` 的命令，JSON 预览、文本预览和 verbose 输出都会显示配置中的原始字符串；未设置时不输出该字段。空集合输出 `[]`，空字符串和 `false` 会保留。供机器读取时，请使用 JSON 字段，不要解析文本展示或错误消息。
 
 ### 退出码
 
@@ -789,6 +799,7 @@ okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 
 | 成功，或所有失败都已被忽略                                 | `0`                  |
 | 子进程非零退出，且未忽略                                   | 原样传递子进程退出码 |
 | 子进程被信号终止，没有返回退出码，且 okenv 仍在运行        | `1`                  |
+| 命令超时                                                   | `124`                |
 | 参数、配置、计划校验、脚本不存在、平台不适用或普通输出错误 | `125`                |
 | 程序查找或启动失败（如无执行权限）                         | `126`                |
 | 找不到可执行文件                                           | `127`                |

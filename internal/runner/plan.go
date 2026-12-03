@@ -76,7 +76,12 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 			shouldIgnore = *selectedBranch.IgnoreError
 		}
 		commands = []parser.Command{
-			{Command: *selectedBranch.Command, Args: selectedBranch.Args, IgnoreError: shouldIgnore},
+			{
+				Command:     *selectedBranch.Command,
+				Args:        selectedBranch.Args,
+				IgnoreError: shouldIgnore,
+				Timeout:     selectedBranch.Timeout,
+			},
 		}
 	}
 	shouldCheckNUL := operatingSystem == "windows" || operatingSystem == "linux" || operatingSystem == "darwin" ||

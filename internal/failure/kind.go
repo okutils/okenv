@@ -7,6 +7,7 @@ const (
 	Own     Kind = 0
 	Start   Kind = 1
 	Exit    Kind = 2
+	Timeout Kind = 3
 )
 
 func (kind Kind) String() string {
@@ -17,6 +18,8 @@ func (kind Kind) String() string {
 		return "Start"
 	case Exit:
 		return "Exit"
+	case Timeout:
+		return "Timeout"
 	default:
 		return "Unknown"
 	}
@@ -30,6 +33,8 @@ func Parse(value string) Kind {
 		return Start
 	case "Exit":
 		return Exit
+	case "Timeout":
+		return Timeout
 	default:
 		return Unknown
 	}

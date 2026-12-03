@@ -9,10 +9,12 @@ func (branch Branch) Clone() Branch {
 	branch.Command = clonePointer(branch.Command)
 	branch.Cwd = clonePointer(branch.Cwd)
 	branch.IgnoreError = clonePointer(branch.IgnoreError)
+	branch.Timeout = clonePointer(branch.Timeout)
 	branch.Args = slices.Clone(branch.Args)
 	branch.Commands = slices.Clone(branch.Commands)
 	for index := range branch.Commands {
 		branch.Commands[index].Args = slices.Clone(branch.Commands[index].Args)
+		branch.Commands[index].Timeout = clonePointer(branch.Commands[index].Timeout)
 	}
 	if branch.Env == nil {
 		return branch
