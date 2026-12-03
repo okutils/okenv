@@ -37,6 +37,9 @@ func Execute(executionPlan *Plan, stdin io.Reader, stdout, stderr io.Writer, hoo
 			if err != nil {
 				return wrap(failure.Own, err)
 			}
+			if duration <= 0 {
+				return wrap(failure.Timeout, fmt.Errorf("timed out after %s", *command.Timeout))
+			}
 			ctx, cancel = context.WithTimeout(ctx, duration)
 		}
 		process := exec.CommandContext(ctx, command.Command, command.Args...)
