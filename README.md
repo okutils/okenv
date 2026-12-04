@@ -160,6 +160,8 @@ okenv --config resources/config.okenv.example.json
 | 绝对路径              | 指定目录                |
 | `""` 或变量展开后为空 | 调用 okenv 时的当前目录 |
 
+在 Windows 上，若变量展开后的 `cwd` 带有盘符但盘符后缺少路径分隔符（如 `C:app` 或 `C:`，即驱动器相对路径），okenv 会报错。要指定 C 盘根目录下的 `app`，可填写 `"C:/app"` 或 `"C:\\app"`；要指定配置目录下的 `app`，可填写 `"./app"`。
+
 okenv 不自动创建目录。`args` 中的路径由目标程序解释，不会被 okenv 改写。
 
 > [!NOTE]

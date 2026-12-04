@@ -150,6 +150,12 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 			}
 		}
 		if cwd != "" && !filepath.IsAbs(cwd) {
+			if filepath.VolumeName(cwd) != "" {
+				return "", fmt.Errorf(
+					`%s: drive-relative working directory; use an absolute path like C:\foo or a config-relative path like .\foo`,
+					fieldPath,
+				)
+			}
 			cwd = filepath.Join(configDir, cwd)
 		}
 		return cwd, nil
