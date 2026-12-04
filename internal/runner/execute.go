@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"os/exec"
-	"time"
 
 	"github.com/okutils/okenv/internal/failure"
 )
@@ -33,14 +32,10 @@ func Execute(executionPlan *Plan, stdin io.Reader, stdout, stderr io.Writer, hoo
 		ctx := context.Background()
 		cancel := func() {}
 		if command.Timeout != nil {
-			duration, err := time.ParseDuration(*command.Timeout)
-			if err != nil {
-				return wrap(failure.Own, err)
-			}
-			if duration <= 0 {
+			if command.timeoutDuration <= 0 {
 				return wrap(failure.Timeout, fmt.Errorf("timed out after %s", *command.Timeout))
 			}
-			ctx, cancel = context.WithTimeout(ctx, duration)
+			ctx, cancel = context.WithTimeout(ctx, command.timeoutDuration)
 		}
 		process := exec.CommandContext(ctx, command.Command, command.Args...)
 		killedOnTimeout := false

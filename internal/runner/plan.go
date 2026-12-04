@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/okutils/okenv/internal/parser"
 )
@@ -28,12 +29,13 @@ type Plan struct {
 }
 
 type PlannedCommand struct {
-	environment []string
-	Command     string   `json:"command"`
-	Args        []string `json:"args"`
-	Cwd         string   `json:"cwd"`
-	IgnoreError bool     `json:"ignoreError"`
-	Timeout     *string  `json:"timeout,omitempty"`
+	environment     []string
+	timeoutDuration time.Duration
+	Command         string   `json:"command"`
+	Args            []string `json:"args"`
+	Cwd             string   `json:"cwd"`
+	IgnoreError     bool     `json:"ignoreError"`
+	Timeout         *string  `json:"timeout,omitempty"`
 }
 
 func IsAvailable(script parser.Script, operatingSystem, architecture string) bool {
@@ -93,10 +95,11 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		}
 		commands = []parser.Command{
 			{
-				Command:     *selectedBranch.Command,
-				Args:        selectedBranch.Args,
-				IgnoreError: shouldIgnore,
-				Timeout:     selectedBranch.Timeout,
+				Command:         *selectedBranch.Command,
+				Args:            selectedBranch.Args,
+				IgnoreError:     shouldIgnore,
+				Timeout:         selectedBranch.Timeout,
+				TimeoutDuration: selectedBranch.TimeoutDuration,
 			},
 		}
 	}
@@ -105,12 +108,6 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 			return fmt.Errorf("%s: %s contains NUL after environment expansion", path, what)
 		}
 		return nil
-	}
-	checkExecution := func(value, path, what string) error {
-		if len(commands) == 0 {
-			return nil
-		}
-		return check(value, path, what)
 	}
 	for _, layer := range []struct {
 		environment map[string]parser.EnvDefinition
@@ -143,17 +140,19 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 	}
 	configDir := filepath.Dir(absolutePath)
 	resolveCwd := func(value *string, fallback, fieldPath string) (string, error) {
-		cwd := fallback
-		if value != nil {
-			cwd = os.ExpandEnv(*value)
-			if err := checkExecution(cwd, fieldPath, "working directory"); err != nil {
+		if value == nil {
+			return fallback, nil
+		}
+		cwd := os.ExpandEnv(*value)
+		if len(commands) > 0 {
+			if err := check(cwd, fieldPath, "working directory"); err != nil {
 				return "", err
 			}
-			if cwd != "" && !filepath.IsAbs(cwd) {
-				cwd = filepath.Join(configDir, cwd)
-			}
 		}
-		return cwd, checkExecution(cwd, fieldPath, "working directory")
+		if cwd != "" && !filepath.IsAbs(cwd) {
+			cwd = filepath.Join(configDir, cwd)
+		}
+		return cwd, nil
 	}
 	executionPlan.Cwd, err = resolveCwd(selectedBranch.Cwd, configDir, path+".cwd")
 	if err != nil {
@@ -172,13 +171,13 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		if command.Command == "" {
 			return nil, fmt.Errorf("%s.command: command is empty after environment expansion", commandPath)
 		}
-		if err := checkExecution(command.Command, commandPath+".command", "command"); err != nil {
+		if err := check(command.Command, commandPath+".command", "command"); err != nil {
 			return nil, err
 		}
 		arguments := make([]string, len(command.Args))
 		for argumentIndex, argument := range command.Args {
 			arguments[argumentIndex] = os.ExpandEnv(argument)
-			if err := checkExecution(
+			if err := check(
 				arguments[argumentIndex],
 				fmt.Sprintf("%s.args[%d]", commandPath, argumentIndex),
 				"argument",
@@ -191,11 +190,12 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 			timeout = new(*command.Timeout)
 		}
 		executionPlan.Commands = append(executionPlan.Commands, PlannedCommand{
-			Command:     command.Command,
-			Args:        arguments,
-			Cwd:         cwd,
-			IgnoreError: command.IgnoreError,
-			Timeout:     timeout,
+			Command:         command.Command,
+			Args:            arguments,
+			Cwd:             cwd,
+			IgnoreError:     command.IgnoreError,
+			Timeout:         timeout,
+			timeoutDuration: command.TimeoutDuration,
 		})
 	}
 	prepareEnvironment := func(cwd string) ([]string, error) {

@@ -2,6 +2,7 @@ package parser
 
 import (
 	"regexp"
+	"time"
 
 	"github.com/okutils/okenv/internal/platform"
 )
@@ -24,23 +25,25 @@ type EnvOverride struct {
 }
 
 type Command struct {
-	cwdError    error
-	Cwd         *string  `json:"cwd"`
-	Command     string   `json:"command"`
-	Args        []string `json:"args"`
-	IgnoreError bool     `json:"ignoreError"`
-	Timeout     *string  `json:"timeout,omitempty"`
+	cwdError        error
+	Cwd             *string       `json:"cwd"`
+	Command         string        `json:"command"`
+	Args            []string      `json:"args"`
+	IgnoreError     bool          `json:"ignoreError"`
+	TimeoutDuration time.Duration `json:"-"`
+	Timeout         *string       `json:"timeout,omitempty"`
 }
 
 type Branch struct {
-	Options     Options                  `json:"options"`
-	Command     *string                  `json:"command"`
-	Args        []string                 `json:"args"`
-	Commands    []Command                `json:"commands"`
-	Cwd         *string                  `json:"cwd"`
-	Env         map[string]EnvDefinition `json:"env"`
-	IgnoreError *bool                    `json:"ignoreError"`
-	Timeout     *string                  `json:"timeout"`
+	Options         Options                  `json:"options"`
+	Command         *string                  `json:"command"`
+	Args            []string                 `json:"args"`
+	Commands        []Command                `json:"commands"`
+	Cwd             *string                  `json:"cwd"`
+	Env             map[string]EnvDefinition `json:"env"`
+	IgnoreError     *bool                    `json:"ignoreError"`
+	TimeoutDuration time.Duration            `json:"-"`
+	Timeout         *string                  `json:"timeout"`
 }
 
 func (branch Branch) HasExecution() bool { return branch.Command != nil || branch.Commands != nil }

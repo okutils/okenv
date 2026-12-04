@@ -47,19 +47,21 @@ func (config *Config) Validate() error {
 			(script.Cwd != nil || script.Env != nil || script.Args != nil || script.IgnoreError != nil || script.Options.CheckEnv != nil) {
 			return fmt.Errorf("%s: default execution fields have no default branch", fieldPath)
 		}
-		if err := validateBranch(script.Branch, fieldPath); err != nil {
+		if err := validateBranch(&script.Branch, fieldPath); err != nil {
 			return err
 		}
 		seen := map[string]bool{}
-		for index, override := range script.Overrides {
+		for index := range script.Overrides {
+			override := &script.Overrides[index]
 			overridePath := fmt.Sprintf("%s.overrides[%d]", fieldPath, index)
 			if err := override.Validate(seen); err != nil {
 				return fmt.Errorf("%s: %w", overridePath, err)
 			}
-			if err := validateBranch(override.Branch, overridePath); err != nil {
+			if err := validateBranch(&override.Branch, overridePath); err != nil {
 				return err
 			}
 		}
+		config.Scripts[name] = script
 	}
 	return nil
 }
@@ -85,7 +87,7 @@ func (command *Command) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func validateBranch(branch Branch, fieldPath string) error {
+func validateBranch(branch *Branch, fieldPath string) error {
 	if branch.Command != nil && branch.Commands != nil {
 		return fmt.Errorf("%s: command and commands are mutually exclusive", fieldPath)
 	}
@@ -95,14 +97,18 @@ func validateBranch(branch Branch, fieldPath string) error {
 	if branch.Command == nil && branch.Timeout != nil {
 		return fmt.Errorf("%s.timeout: timeout requires a single command", fieldPath)
 	}
-	if err := validateTimeout(branch.Timeout); err != nil {
+	var err error
+	branch.TimeoutDuration, err = parseTimeout(branch.Timeout)
+	if err != nil {
 		return fmt.Errorf("%s.timeout: %w", fieldPath, err)
 	}
-	for index, command := range branch.Commands {
+	for index := range branch.Commands {
+		command := &branch.Commands[index]
 		if command.cwdError != nil {
 			return fmt.Errorf("%s.commands[%d].cwd: %w", fieldPath, index, command.cwdError)
 		}
-		if err := validateTimeout(command.Timeout); err != nil {
+		command.TimeoutDuration, err = parseTimeout(command.Timeout)
+		if err != nil {
 			return fmt.Errorf("%s.commands[%d].timeout: %w", fieldPath, index, err)
 		}
 	}
@@ -112,12 +118,11 @@ func validateBranch(branch Branch, fieldPath string) error {
 	return validateEnv(branch.Env, fieldPath+".env")
 }
 
-func validateTimeout(timeout *string) error {
+func parseTimeout(timeout *string) (time.Duration, error) {
 	if timeout == nil {
-		return nil
+		return 0, nil
 	}
-	_, err := time.ParseDuration(*timeout)
-	return err
+	return time.ParseDuration(*timeout)
 }
 
 func validateEnv(environment map[string]EnvDefinition, path string) error {
