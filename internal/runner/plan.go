@@ -129,9 +129,6 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 				continue
 			}
 			expanded := os.ExpandEnv(*value)
-			if err := check(entryName, environmentPath, "environment name"); err != nil {
-				return nil, err
-			}
 			if err := check(expanded, valuePath, "environment value"); err != nil {
 				return nil, err
 			}

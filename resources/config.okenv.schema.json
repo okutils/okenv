@@ -52,7 +52,7 @@
       ],
       "propertyNames": {
         "minLength": 1,
-        "pattern": "^[^=]*$"
+        "pattern": "^[^=\\u0000]*$"
       },
       "additionalProperties": {
         "$ref": "#/$defs/envDefinition"

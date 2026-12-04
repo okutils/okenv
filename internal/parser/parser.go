@@ -137,6 +137,9 @@ func validateEnv(environment map[string]EnvDefinition, path string) error {
 		if name == "" || strings.Contains(name, "=") {
 			return fmt.Errorf("%s: environment name must be nonempty and must not contain '='", fieldPath)
 		}
+		if strings.ContainsRune(name, 0) {
+			return fmt.Errorf("%s: environment name contains NUL", fieldPath)
+		}
 		if definition.Value == nil && len(definition.Overrides) == 0 {
 			return fmt.Errorf("%s: environment definition has no value source", fieldPath)
 		}
