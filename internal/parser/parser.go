@@ -5,9 +5,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"regexp"
 	"regexp/syntax"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -43,7 +45,8 @@ func (config *Config) Validate() error {
 	if err := validateEnv(config.Env, "env"); err != nil {
 		return err
 	}
-	for name, script := range config.Scripts {
+	for _, name := range slices.Sorted(maps.Keys(config.Scripts)) {
+		script := config.Scripts[name]
 		fieldPath := MapPath("scripts", name)
 		if !script.HasExecution() && len(script.Overrides) > 0 &&
 			(script.Cwd != nil || script.Env != nil || script.Args != nil || script.IgnoreError != nil || script.Options.CheckEnv != nil) {
@@ -128,7 +131,8 @@ func parseTimeout(timeout *string) (time.Duration, error) {
 }
 
 func validateEnv(environment map[string]EnvDefinition, path string) error {
-	for name, definition := range environment {
+	for _, name := range slices.Sorted(maps.Keys(environment)) {
+		definition := environment[name]
 		fieldPath := MapPath(path, name)
 		if name == "" || strings.Contains(name, "=") {
 			return fmt.Errorf("%s: environment name must be nonempty and must not contain '='", fieldPath)
@@ -153,7 +157,8 @@ func validateEnv(environment map[string]EnvDefinition, path string) error {
 func MapPath(base, entryName string) string { return base + "[" + strconv.Quote(entryName) + "]" }
 
 func validateOptions(options Options, path string) error {
-	for name, rule := range options.CheckEnv {
+	for _, name := range slices.Sorted(maps.Keys(options.CheckEnv)) {
+		rule := options.CheckEnv[name]
 		rulePath := MapPath(path+".checkEnv", name)
 		if rule.IsRequired && rule.Enum != nil && len(rule.Enum) == 0 {
 			return fmt.Errorf("%s: required cannot be combined with an empty enum", rulePath)
