@@ -31,7 +31,7 @@ type Command struct {
 	Args            []string      `json:"args"`
 	IgnoreError     bool          `json:"ignoreError"`
 	TimeoutDuration time.Duration `json:"-"`
-	Timeout         *string       `json:"timeout,omitempty"`
+	Timeout         *string       `json:"timeout"`
 }
 
 type Branch struct {
