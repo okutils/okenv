@@ -26,7 +26,18 @@ okenv 支持在以下平台运行。配置中的 `os` 和 `arch` 也使用表中
 | macOS   | `darwin`  | `arm64`                                                 |
 | FreeBSD | `freebsd` | `arm64` `amd64`                                         |
 
-### 安装
+### 安装方式
+
+#### 预编译二进制包
+
+1. 前往 [GitHub Releases](https://github.com/okutils/okenv/releases) 页面，下载对应平台的 `.zip` 压缩包（命名格式为 `okenv-<version>-<os>-<arch>.zip`）。
+2. 解压得到可执行文件（Linux / FreeBSD 为 `okenv`，Windows 为 `okenv.exe`）。
+3. 将其放入已在 `PATH` 中的目录（例如 Linux / FreeBSD 下的 `~/.local/bin` 或 `/usr/local/bin`），或将其所在目录添加到 `PATH` 环境变量。在 Linux / FreeBSD 上如遇无法执行，可运行 `chmod +x okenv` 添加执行权限。
+
+> [!NOTE]
+> 由于 Apple 的代码签名与公证限制，暂不提供 macOS 预编译二进制包。macOS 用户请[通过 Go 工具链](#通过-go-工具链)安装。
+
+#### 通过 Go 工具链
 
 安装 Go 工具链（`>=1.27.4`）之后运行：
 
