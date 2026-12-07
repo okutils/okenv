@@ -48,24 +48,38 @@ func main() {
 	os.Exit(code)
 }
 
-func run(arguments []string, stdin io.Reader, stdout, stderr io.Writer) error {
-	var config, name, format string
-	var isList, isDryRun, isVerbose, isHelp, isVersion bool
+type cliOptions struct {
+	config, name, format                           string
+	isList, isDryRun, isVerbose, isHelp, isVersion bool
+}
+
+func newFlagSet(options *cliOptions) *flag.FlagSet {
 	flagSet := flag.NewFlagSet("okenv", flag.ContinueOnError)
 	flagSet.SetOutput(io.Discard)
-	flagSet.StringVar(&config, "config", constants.ConfigName, "JSON configuration path")
-	flagSet.StringVar(&name, "run", constants.DefaultScript, "exact script name")
-	flagSet.StringVar(&format, "format", "text", "list or preview format: text|json")
-	flagSet.BoolVar(&isList, "list", false, "list scripts")
-	flagSet.BoolVar(&isList, "l", false, "alias for --list")
-	flagSet.BoolVar(&isDryRun, "dry-run", false, "preview without executing commands")
-	flagSet.BoolVar(&isVerbose, "verbose", false, "show execution details on stderr (may expose sensitive values)")
-	flagSet.BoolVar(&isHelp, "help", false, "show help")
-	flagSet.BoolVar(&isHelp, "h", false, "alias for --help")
-	flagSet.BoolVar(&isVersion, "version", false, "show version")
+	flagSet.StringVar(&options.config, "config", constants.ConfigName, "JSON configuration path")
+	flagSet.StringVar(&options.name, "run", constants.DefaultScript, "exact script name")
+	flagSet.StringVar(&options.format, "format", "text", "list or preview format: text|json")
+	flagSet.BoolVar(&options.isList, "list", false, "list scripts")
+	flagSet.BoolVar(&options.isList, "l", false, "alias for --list")
+	flagSet.BoolVar(&options.isDryRun, "dry-run", false, "preview without executing commands")
+	flagSet.BoolVar(
+		&options.isVerbose,
+		"verbose",
+		false,
+		"show execution details on stderr (may expose sensitive values)",
+	)
+	flagSet.BoolVar(&options.isHelp, "help", false, "show help")
+	flagSet.BoolVar(&options.isHelp, "h", false, "alias for --help")
+	flagSet.BoolVar(&options.isVersion, "version", false, "show version")
+	return flagSet
+}
+
+func run(arguments []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	var options cliOptions
+	flagSet := newFlagSet(&options)
 	usage := func() []byte {
 		var buffer bytes.Buffer
-		buffer.WriteString("Usage: okenv [options]\n\nOptions:\n")
+		buffer.WriteString("Usage: okenv [options] [-- args...]\n\nOptions:\n")
 		flagSet.SetOutput(&buffer)
 		flagSet.PrintDefaults()
 		flagSet.SetOutput(io.Discard)
@@ -76,35 +90,48 @@ func run(arguments []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	if operationError := flagSet.Parse(arguments); operationError != nil {
 		return argumentError(operationError)
 	}
-	if flagSet.NArg() > 0 {
+	// A trailing consumed "--" can also be the value of a string option.
+	var passthrough []string
+	i := len(arguments) - flagSet.NArg()
+	if i > 0 && arguments[i-1] == "--" {
+		prefix := newFlagSet(&cliOptions{})
+		if prefix.Parse(arguments[:i-1]) == nil && prefix.NArg() == 0 {
+			passthrough = arguments[i:]
+		}
+	}
+	if passthrough != nil && (options.isList || options.isHelp || options.isVersion) {
+		return argumentError(fmt.Errorf("argument passthrough conflicts with list, help and version"))
+	}
+	if passthrough == nil && flagSet.NArg() > 0 {
 		return argumentError(fmt.Errorf("unexpected positional arguments: %q", flagSet.Args()))
 	}
 	specifiedOptions := map[string]bool{}
 	flagSet.Visit(func(option *flag.Flag) { specifiedOptions[option.Name] = true })
-	if isList && (specifiedOptions["run"] || isDryRun || isVerbose) || isDryRun && isVerbose {
+	if options.isList && (specifiedOptions["run"] || options.isDryRun || options.isVerbose) ||
+		options.isDryRun && options.isVerbose {
 		return argumentError(fmt.Errorf("conflicting operation options"))
 	}
-	if (isHelp || isVersion) &&
-		(isHelp && isVersion || isList || isDryRun || isVerbose || specifiedOptions["run"] || specifiedOptions["config"] || specifiedOptions["format"]) {
+	if (options.isHelp || options.isVersion) &&
+		(options.isHelp && options.isVersion || options.isList || options.isDryRun || options.isVerbose || specifiedOptions["run"] || specifiedOptions["config"] || specifiedOptions["format"]) {
 		return argumentError(fmt.Errorf("help and version must be used independently"))
 	}
-	if format != "text" && format != "json" {
-		return argumentError(fmt.Errorf("unsupported format %q", format))
+	if options.format != "text" && options.format != "json" {
+		return argumentError(fmt.Errorf("unsupported format %q", options.format))
 	}
-	if specifiedOptions["format"] && !isList && !isDryRun {
+	if specifiedOptions["format"] && !options.isList && !options.isDryRun {
 		return argumentError(fmt.Errorf("--format requires --list or --dry-run"))
 	}
-	if isHelp {
+	if options.isHelp {
 		buffer := []byte("okenv runs named scripts with JSON environment configuration.\n\n")
 		buffer = append(buffer, usage()...)
 		buffer = append(
 			buffer,
 			[]byte(
-				"\nWithout --config, only ./config.okenv.json is opened; no parent search or fallback.\nWithout --run, the exact script name default is selected.\n--list conflicts with --run, --dry-run and --verbose.\n--verbose conflicts with --dry-run, writes text to stderr, and may expose sensitive values.\n--format applies only to lists and previews. Help and version must stand alone.\nBoolean options default to false. Positional arguments are not supported.\n\nExamples:\n  okenv --run dev\n  okenv --config config.okenv.production.json --run build\n  okenv --list\n  okenv --run dev --dry-run --format json\n  okenv --run dev --verbose\n",
+				"\nWithout --config, only ./config.okenv.json is opened; no parent search or fallback.\nWithout --run, the exact script name default is selected.\n--list conflicts with --run, --dry-run and --verbose.\n--verbose conflicts with --dry-run, writes text to stderr, and may expose sensitive values.\n--format applies only to lists and previews. Help and version must stand alone.\nBoolean options default to false. Use -- to append arguments to a single-command script.\n\nExamples:\n  okenv --run dev\n  okenv --run test -- -v\n  okenv --config config.okenv.production.json --run build\n  okenv --list\n  okenv --run dev --dry-run --format json\n  okenv --run dev --verbose\n",
 			)...)
 		return write(stdout, buffer)
 	}
-	if isVersion {
+	if options.isVersion {
 		versionValue := "unknown"
 		if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" {
 			versionValue = info.Main.Version
@@ -114,23 +141,30 @@ func run(arguments []string, stdin io.Reader, stdout, stderr io.Writer) error {
 			fmt.Appendf(nil, "okenv %s (%s, %s/%s)\n", versionValue, runtime.Version(), runtime.GOOS, runtime.GOARCH),
 		)
 	}
-	configuration, operationError := parser.Load(config)
+	configuration, operationError := parser.Load(options.config)
 	if operationError != nil {
 		return operationError
 	}
-	if isList {
-		body, operationError := listBody(configuration, runtime.GOOS, runtime.GOARCH, format)
+	if options.isList {
+		body, operationError := listBody(configuration, runtime.GOOS, runtime.GOARCH, options.format)
 		if operationError != nil {
 			return operationError
 		}
 		return write(stdout, body)
 	}
-	executionPlan, operationError := runner.Build(configuration, config, name, runtime.GOOS, runtime.GOARCH)
+	executionPlan, operationError := runner.Build(
+		configuration,
+		options.config,
+		options.name,
+		runtime.GOOS,
+		runtime.GOARCH,
+		passthrough,
+	)
 	if operationError != nil {
 		return operationError
 	}
-	if isDryRun {
-		body, operationError := planBody(executionPlan, format)
+	if options.isDryRun {
+		body, operationError := planBody(executionPlan, options.format)
 		if operationError != nil {
 			return operationError
 		}
@@ -155,7 +189,7 @@ func run(arguments []string, stdin io.Reader, stdout, stderr io.Writer) error {
 		)
 	}}
 
-	if isVerbose {
+	if options.isVerbose {
 		if operationError := write(
 			stderr,
 			[]byte(Warning+"Each command will be attempted after its details are printed.\n"),

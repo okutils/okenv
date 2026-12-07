@@ -52,14 +52,25 @@ func matchBranch(script parser.Script, operatingSystem, architecture string) (in
 	return -1, script.HasExecution() || len(script.Overrides) == 0
 }
 
-func Build(config *parser.Config, input, name, operatingSystem, architecture string) (*Plan, error) {
-	executionPlan, err := build(config, input, name, operatingSystem, architecture)
+// Build prepares the selected script for execution. A nil passthrough means no
+// delimiter was supplied. A non-nil slice requires a single command even when empty.
+func Build(
+	config *parser.Config,
+	input, name, operatingSystem, architecture string,
+	passthrough []string,
+) (*Plan, error) {
+	executionPlan, err := build(config, input, name, operatingSystem, architecture, passthrough)
 	if err != nil {
 		return nil, fmt.Errorf("%q: %w", input, err)
 	}
 	return executionPlan, nil
 }
-func build(config *parser.Config, input, name, operatingSystem, architecture string) (*Plan, error) {
+
+func build(
+	config *parser.Config,
+	input, name, operatingSystem, architecture string,
+	passthrough []string,
+) (*Plan, error) {
 	script, ok := config.Scripts[name]
 	if !ok {
 		return nil, fmt.Errorf("script %q does not exist", name)
@@ -76,6 +87,10 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		path += fmt.Sprintf(".overrides[%d]", index)
 		branch = "override"
 	}
+	isSingle := selectedBranch.Command != nil
+	if passthrough != nil && !isSingle {
+		return nil, fmt.Errorf(`%s: argument passthrough after -- requires a single "command" script`, path)
+	}
 	absolutePath, err := filepath.Abs(input)
 	if err != nil {
 		return nil, fmt.Errorf("resolve config path: %w", err)
@@ -87,7 +102,6 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		Commands: []PlannedCommand{},
 	}
 	commands := selectedBranch.Commands
-	isSingle := selectedBranch.Command != nil
 	if isSingle {
 		shouldIgnore := false
 		if selectedBranch.IgnoreError != nil {
@@ -194,7 +208,7 @@ func build(config *parser.Config, input, name, operatingSystem, architecture str
 		}
 		executionPlan.Commands = append(executionPlan.Commands, PlannedCommand{
 			Command:         command.Command,
-			Args:            arguments,
+			Args:            append(arguments, passthrough...),
 			Cwd:             cwd,
 			IgnoreError:     command.IgnoreError,
 			Timeout:         timeout,

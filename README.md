@@ -128,7 +128,28 @@ okenv --config resources/config.okenv.example.json
 
 不要将整条命令写成 `"command": "node ./src/main.js"`。需要管道、重定向、通配符或 `&&` 时，见[使用 Shell 语法](#使用-shell-语法)。
 
-用 `--run <name>` 选择脚本，子进程参数写在配置的 `args` 中。okenv 不支持在 `--` 后追加子进程参数。完整限制见[CLI 选项与组合规则](#cli-选项与组合规则)。
+### 通过命令行透传参数
+
+运行脚本时，可以在命令行末尾用 `--` 向目标程序追加参数：
+
+```bash
+okenv --run test -- -v "a b" ""
+```
+
+上面的命令会在 `test` 脚本配置的 `args` 末尾，原样追加三个参数：`-v`、`a b` 和空字符串。`--` 后面的内容不会经过 okenv 的选项解析，也不会展开环境变量。省略 `--run` 时，`okenv -- -v` 会把 `-v` 传给 `default` 脚本。
+
+参数透传只支持单命令脚本（当前平台命中 `command` 的配置），命令组和空脚本会报错。即使 `--` 后面没有跟参数，也会检查脚本类型；`--dry-run` 预览同样会检查，并在报错时标出命中的配置路径（如 `scripts["check"].overrides[0]`）。
+
+如果在脚本中通过 `okenv` 嵌套调用另一个单命令脚本，可以在配置里加上 `--`，把命令行收到的额外参数继续往下传：
+
+```json
+{
+  "command": "okenv",
+  "args": ["--run", "test", "--"]
+}
+```
+
+注意，这样写死的 `--` 会始终要求里层的 `test` 是单命令脚本，即使外层没有传额外参数，里层是命令组也会报错；如果不写这个 `--`，外层传进来的额外参数就会被里层 okenv 当作自己的选项或位置参数去解析。
 
 ### 脚本名称与 description
 
@@ -286,7 +307,11 @@ okenv 不自动创建目录。`args` 中的路径由目标程序解释，不会�
 
 Windows 上可以将 `command` 设为 `cmd.exe`，例如搭配 `"args": ["/d", "/c", "ver"]`。okenv 不会自动为 `.cmd`、`.bat` 或 `.ps1` 添加解释器；运行这类脚本时，请显式调用 `cmd.exe` 或 PowerShell。
 
-Shell 收到参数前，okenv 仍会先展开其中的 `$NAME` 和 `${NAME}`。复杂 Shell 内容建议写入脚本文件，再用 `bash ./foo/bar.sh` 等方式调用，避免两层变量展开相互影响。
+Shell 收到参数前，okenv 会先展开 `args` 中的 `$NAME` 和 `${NAME}`。如果把 `$1`、`$@` 直接写在 `bash -c` 的命令字符串里，它们会被 okenv 当作环境变量提前展开（通常变成空字符串），`$$` 也无法用来转义 `$`。另外，`bash -c '<命令>' ...` 后面的第一个参数会占用 `$0`（包括配置在 `args` 里的后续参数），之后才是 `$1` 等位置参数。
+
+需要接收透传参数或编写较复杂的 Shell 逻辑时，建议把命令放进脚本文件，用 `"command": "bash"` 和 `"args": ["./check.sh"]` 调用，在脚本文件里用 `"$@"` 接收参数即可。
+
+Windows 上，`cmd.exe /c` 的引号规则与 Go 的参数转义规则不同，传入含空格或引号的参数时需按 `cmd.exe` 的规则处理。
 
 ### 空脚本与空命令组
 
@@ -671,7 +696,11 @@ okenv --run dev --dry-run --format json > plan.json
 
 只有列表和预览允许 `--format`；实际运行时即使显式传入 `--format text` 也会报错。
 
-同一选项重复设置时，以最后一次成功解析的值为准。例如：
+在 `--` 后附加的参数会原样透传给单命令脚本（`okenv [options] [-- args...]`）。透传可以搭配实际运行（含 `--run`）、`--dry-run` 或 `--verbose`，也可以指定 `--config`。最终启用列表、帮助或版本时，即使分隔符后没有参数也会报错。
+
+当 `--` 作为 `--run`、`--config` 或 `--format` 的选项值时，不视为分隔符。例如，`okenv --run -- -v` 会报未知选项 `-v`；要把 `-v` 传给名为 `--` 的单命令脚本，需写成 `okenv --run -- -- -v`。
+
+同一选项重复设置时，以最后一次成功解析的值为准。布尔开关按最终值判断冲突（含别名），`--run`、`--config`、`--format` 按是否显式指定判断组合规则。例如：
 
 ```bash
 # 运行 test，而不是 build
@@ -684,10 +713,10 @@ okenv --list --list=false --run build
 以下写法不受支持：
 
 ```bash
-okenv -lh                 # 不能合并短选项；请分别使用 -l 或 -h
-okenv build               # 不能用位置参数选择脚本；请使用 --run build
-okenv NODE_ENV=test       # 不能直接赋值环境变量；请在配置的 env 中设置
-okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 中设置
+okenv -lh                # 不能合并短选项
+okenv NODE_ENV=test      # 不能直接赋值环境变量；请在配置的 env 中设置
+okenv build -- -v        # 不能使用位置参数（包括分隔符前）；请使用 --run build
+okenv --run checks -- -v # 如果 checks 是 commands 命令组，透传会报错
 ```
 
 `--config` 接受任意扩展名的配置文件路径（不支持 `-` 从标准输入读取）。
@@ -809,7 +838,9 @@ okenv --run build -- --watch  # 不能追加程序参数；请在配置的 args 
 
 `context.config` 为配置文件的绝对路径，`branch` 为 `default`（默认配置）或 `override`（平台覆盖项）。顶层 `cwd` 为脚本默认工作目录，`commands[].cwd` 为各条命令的工作目录，为空字符串时表示使用调用 okenv 时的当前目录；`command` 为变量展开后的配置值，而非经 `PATH` 查找后的可执行文件路径。
 
-单命令也放在 `commands` 数组中。设置了 `timeout` 的命令，JSON 预览、文本预览和 verbose 输出都会显示配置中的原始字符串；未设置时不输出该字段。空集合输出 `[]`，空字符串和 `false` 会保留。供机器读取时，请使用 JSON 字段，不要解析文本展示或错误消息。
+单命令也放在 `commands` 数组中，其 `args` 包含展开后的配置参数和原样追加的透传参数。设置了 `timeout` 的命令，JSON 预览、文本预览和 verbose 输出都会显示配置中的原始字符串；未设置时不输出该字段。空集合输出 `[]`，空字符串和 `false` 会保留。供机器读取时，请使用 JSON 字段，不要解析文本展示或错误消息。
+
+在 Unix 上，若参数包含非 UTF-8 字节，JSON 输出会将其替换为 `U+FFFD`，文本预览会以转义形式显示，实际执行时仍传递原始字节。
 
 ### 退出码
 
