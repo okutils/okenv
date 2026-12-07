@@ -1,0 +1,72 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - '[0-9]*'
+      - 'v[0-9]*'
+
+jobs:
+  release:
+    if: github.event.created
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Build and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          builder="$RUNNER_TEMP/okenv"
+          packages="$RUNNER_TEMP/packages"
+          mkdir -p "$packages"
+          go build -o "$builder" ./cmd/okenv
+
+          targets=(
+            windows/amd64 windows/arm64
+            linux/amd64 linux/arm64 linux/loong64
+            linux/mips64 linux/mips64le linux/riscv64
+            freebsd/amd64 freebsd/arm64
+          )
+
+          for target in "${targets[@]}"; do
+            os="${target%/*}"
+            arch="${target#*/}"
+            binary=okenv
+            if [[ "$os" == windows ]]; then
+              binary=okenv.exe
+            fi
+
+            "$builder" --run "build:$os:$arch"
+            archive="$packages/okenv-$version-$os-$arch.zip"
+            zip -j "$archive" "dist/$os/$arch/$binary"
+          done
+
+      - name: Publish GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          flags=(--verify-tag --generate-notes)
+          if [[ "${tag%%+*}" == *-* ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+
+          gh release create "$tag" "$RUNNER_TEMP"/packages/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$tag" \
+            "${flags[@]}"
