@@ -293,14 +293,6 @@ okenv 不自动创建目录。`args` 中的路径由目标程序解释，不会�
 >
 > Windows 上，取消任务也可能被 `ignoreError: true` 忽略，详见[标准输入输出与中断行为](#标准输入输出与中断行为)。
 
-### 限制单条命令的运行时间
-
-在单命令脚本或 `commands` 的条目中设置 `"timeout": "30s"`。计时从该条命令启动时开始，每条命令分别计时。命令组需要逐条设置 `timeout`，写在外层会报错。
-
-`timeout` 使用 Go 的 `time.ParseDuration` 解析，例如 `"500ms"`、`"2m30s"`。省略或写 `null` 表示不限时。零或负时长直接按超时处理，命令不会启动。加载配置时会检查所有脚本的 `timeout`，包括本次不运行的脚本；`timeout` 中的变量不会展开。
-
-超时后，okenv 强制结束它直接启动的进程（Unix 上发送 `SIGKILL`，Windows 上调用 `TerminateProcess`）。该进程派生的子孙进程不会被结束，可能继续运行。超时不受 `ignoreError` 影响：命令组立即停止，okenv 向 `stderr` 报告命令序号和时限，并返回 `124`。如果子进程自己以 `124` 退出，okenv 也返回 `124`，仅凭退出码无法区分这两种情况。
-
 ### 使用 Shell 语法
 
 需要管道、重定向或 `&&` 等 Shell 语法时，将 Shell 填入 `command`，把命令字符串放入 `args`。例如，在安装了 Bash 的系统上：
@@ -558,7 +550,6 @@ okenv 不会自动将相对路径形式的 `command` 与 `cwd` 拼接（例如 `
 | `cwd`                   | 使用配置文件所在目录                    |
 | `env`                   | 不设置脚本级环境变量，顶层 `env` 仍生效 |
 | `ignoreError`           | 使用 `false`                            |
-| `timeout`               | 不限时                                  |
 | `options.checkEnv`      | 不检查默认配置中的规则，顶层规则仍生效  |
 
 平台覆盖配置所需的参数、工作目录和脚本级环境变量，均需在覆盖项中填写。所有配置共享的变量可放在顶层 `env`；`description` 属于脚本本身，不受覆盖项影响。
@@ -755,11 +746,10 @@ okenv --run checks -- -v # 如果 checks 是 commands 命令组，透传会报�
 | `cwd`              | 字符串         | 省略或 `null` 使用配置目录；空字符串使用调用目录 |
 | `env`              | 对象           | 当前配置的环境变量；默认不额外设置               |
 | `ignoreError`      | 布尔值         | 单命令失败策略；默认 `false`                     |
-| `timeout`          | 时长字符串     | 单条命令时限；省略或 `null` 表示不限时           |
 | `options.checkEnv` | 对象           | 当前脚本配置的环境变量检查规则                   |
 | `overrides`        | 平台覆盖项数组 | 仅属于脚本；默认无覆盖                           |
 
-命令组条目支持 `command`、`args`、`cwd`、`ignoreError` 和 `timeout`。`args`、`ignoreError` 和 `timeout` 只能与单命令 `command` 搭配使用；使用 `commands` 或未设置 `command` 时不能在外层填写这三个字段。
+命令组条目支持 `command`、`args`、`cwd` 和 `ignoreError`。`args` 和 `ignoreError` 只能与单命令 `command` 搭配使用；使用 `commands` 或未设置 `command` 时不能在外层填写这两个字段。
 
 空脚本和空默认配置的区别见[空脚本与空命令组](#空脚本与空命令组)及[未匹配平台时的行为](#未匹配平台时的行为)。
 
@@ -849,7 +839,7 @@ okenv --run checks -- -v # 如果 checks 是 commands 命令组，透传会报�
 
 `context.config` 为配置文件的绝对路径，`branch` 为 `default`（默认配置）或 `override`（平台覆盖项）。顶层 `cwd` 为脚本默认工作目录，`commands[].cwd` 为各条命令的工作目录，为空字符串时表示使用调用 okenv 时的当前目录；`command` 为变量展开后的配置值，而非经 `PATH` 查找后的可执行文件路径。
 
-单命令也放在 `commands` 数组中，其 `args` 包含展开后的配置参数和原样追加的透传参数。设置了 `timeout` 的命令，JSON 预览、文本预览和 verbose 输出都会显示配置中的原始字符串；未设置时不输出该字段。空集合输出 `[]`，空字符串和 `false` 会保留。供机器读取时，请使用 JSON 字段，不要解析文本展示或错误消息。
+单命令也放在 `commands` 数组中，其 `args` 包含展开后的配置参数和原样追加的透传参数。空集合输出 `[]`，空字符串和 `false` 会保留。供机器读取时，请使用 JSON 字段，不要解析文本展示或错误消息。
 
 在 Unix 上，若参数包含非 UTF-8 字节，JSON 输出会将其替换为 `U+FFFD`，文本预览会以转义形式显示，实际执行时仍传递原始字节。
 
@@ -860,7 +850,6 @@ okenv --run checks -- -v # 如果 checks 是 commands 命令组，透传会报�
 | 成功，或所有失败都已被忽略                                              | `0`                  |
 | 子进程非零退出，且未忽略                                                | 原样传递子进程退出码 |
 | 子进程被信号终止，没有返回退出码，且 okenv 仍在运行                     | `1`                  |
-| 命令超时                                                                | `124`                |
 | 参数错误、配置或校验失败、脚本不存在、平台不适用，或 okenv 输出写入失败 | `125`                |
 | 程序查找或启动失败（如无执行权限）                                      | `126`                |
 | 找不到可执行文件                                                        | `127`                |

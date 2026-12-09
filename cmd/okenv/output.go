@@ -124,9 +124,6 @@ func commandBody(executionPlan *runner.Plan, index int) []byte {
 		}
 	}
 	fmt.Fprintf(&buffer, "  ignoreError: %t\n", command.IgnoreError)
-	if command.Timeout != nil {
-		fmt.Fprintf(&buffer, "  timeout: %s\n", strconv.Quote(*command.Timeout))
-	}
 	return buffer.Bytes()
 }
 

@@ -9,7 +9,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/okutils/okenv/internal/parser"
 )
@@ -29,13 +28,11 @@ type Plan struct {
 }
 
 type PlannedCommand struct {
-	environment     []string
-	timeoutDuration time.Duration
-	Command         string   `json:"command"`
-	Args            []string `json:"args"`
-	Cwd             string   `json:"cwd"`
-	IgnoreError     bool     `json:"ignoreError"`
-	Timeout         *string  `json:"timeout,omitempty"`
+	environment []string
+	Command     string   `json:"command"`
+	Args        []string `json:"args"`
+	Cwd         string   `json:"cwd"`
+	IgnoreError bool     `json:"ignoreError"`
 }
 
 func IsAvailable(script parser.Script, operatingSystem, architecture string) bool {
@@ -109,11 +106,9 @@ func build(
 		}
 		commands = []parser.Command{
 			{
-				Command:         *selectedBranch.Command,
-				Args:            selectedBranch.Args,
-				IgnoreError:     shouldIgnore,
-				Timeout:         selectedBranch.Timeout,
-				TimeoutDuration: selectedBranch.TimeoutDuration,
+				Command:     *selectedBranch.Command,
+				Args:        selectedBranch.Args,
+				IgnoreError: shouldIgnore,
 			},
 		}
 	}
@@ -202,17 +197,11 @@ func build(
 				return nil, err
 			}
 		}
-		var timeout *string
-		if command.Timeout != nil {
-			timeout = new(*command.Timeout)
-		}
 		executionPlan.Commands = append(executionPlan.Commands, PlannedCommand{
-			Command:         command.Command,
-			Args:            append(arguments, passthrough...),
-			Cwd:             cwd,
-			IgnoreError:     command.IgnoreError,
-			Timeout:         timeout,
-			timeoutDuration: command.TimeoutDuration,
+			Command:     command.Command,
+			Args:        append(arguments, passthrough...),
+			Cwd:         cwd,
+			IgnoreError: command.IgnoreError,
 		})
 	}
 	prepareEnvironment := func(cwd string) ([]string, error) {

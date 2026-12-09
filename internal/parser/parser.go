@@ -12,7 +12,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 var _ json.Unmarshaler = (*Command)(nil)
@@ -99,35 +98,16 @@ func validateBranch(branch *Branch, fieldPath string) error {
 	if branch.Command == nil && (branch.Args != nil || branch.IgnoreError != nil) {
 		return fmt.Errorf("%s: args and ignoreError require a single command", fieldPath)
 	}
-	if branch.Command == nil && branch.Timeout != nil {
-		return fmt.Errorf("%s.timeout: timeout requires a single command", fieldPath)
-	}
-	var err error
-	branch.TimeoutDuration, err = parseTimeout(branch.Timeout)
-	if err != nil {
-		return fmt.Errorf("%s.timeout: %w", fieldPath, err)
-	}
 	for index := range branch.Commands {
 		command := &branch.Commands[index]
 		if command.cwdError != nil {
 			return fmt.Errorf("%s.commands[%d].cwd: %w", fieldPath, index, command.cwdError)
-		}
-		command.TimeoutDuration, err = parseTimeout(command.Timeout)
-		if err != nil {
-			return fmt.Errorf("%s.commands[%d].timeout: %w", fieldPath, index, err)
 		}
 	}
 	if err := validateOptions(branch.Options, fieldPath+".options"); err != nil {
 		return err
 	}
 	return validateEnv(branch.Env, fieldPath+".env")
-}
-
-func parseTimeout(timeout *string) (time.Duration, error) {
-	if timeout == nil {
-		return 0, nil
-	}
-	return time.ParseDuration(*timeout)
 }
 
 func validateEnv(environment map[string]EnvDefinition, path string) error {
