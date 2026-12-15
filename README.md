@@ -47,7 +47,9 @@ go install github.com/okutils/okenv/cmd/okenv@latest
 
 请将 Go 的可执行文件安装目录加入 `PATH`：设置了 `GOBIN` 时使用该目录，否则通常为 `GOPATH` 下的 `bin` 目录。
 
-也可以将 `@latest` 替换为具体版本号，或使用 `@main` 安装主分支版本。
+指定版本时，请将 `@latest` 替换为带 `v` 前缀的版本号，例如 `@v0.2.0-beta3`。使用 `@main` 可安装主分支版本。
+
+发布标签、发行包文件名中的版本号和发行版 `okenv --version` 输出的版本号均保留 `v` 前缀。例如，标签 `v1.2.3` 对应的 Linux AMD64 发行包为 `okenv-v1.2.3-linux-amd64.zip`。
 
 ### 验证安装
 
@@ -468,11 +470,11 @@ okenv --run serve
 
 ### PATH 与程序查找
 
-`command` 只填写程序名时，okenv 使用**启动时继承的 `PATH`** 查找程序。配置中的 `PATH` 只传给子进程，不参与这次查找；Windows 的 `PATHEXT` 同理。
+- **程序名**（如 `tool`）：okenv 使用启动时继承的 `PATH` 查找程序。配置中的 `PATH` 只传给子进程，不参与这次查找。Windows 的 `PATHEXT` 同理。默认情况下，即使 `PATH` 包含 `.`，Go 也会拒绝通过它隐式执行当前目录中的程序。
+- **相对路径**（如 `./tool` 或 Windows 下的 `.\tool.exe`）：以该命令的工作目录（`cwd`）为基准执行。例如，配置文件位于 `/workspace/config.okenv.json` 时，`"cwd": "./app"` 和 `"command": "./tool"` 会执行 `/workspace/app/tool`。
+- **绝对路径**（如 `/opt/bin/tool`）：直接使用指定路径，`cwd` 不影响程序位置。
 
-找不到程序或需要指定版本时，请在启动 okenv 前调整 `PATH`，或在 `command` 中填写明确的程序路径。
-
-okenv 不会自动将相对路径形式的 `command` 与 `cwd` 拼接（例如 `cwd` 为 `./app`、`command` 为 `./tool` 时，不会转为查找 `./app/tool`）。出于安全考虑，即使 `PATH` 中包含 `.`，okenv 也不会隐式执行当前目录下的同名程序；如需运行当前目录中的程序，请使用 `./tool` 或 Windows 下的 `.\tool.exe` 等显式路径。
+`--dry-run` 分别显示变量展开后的 `command` 和工作目录。上例中，预览显示的 `command` 仍是 `./tool`，`cwd` 是 `/workspace/app`。
 
 ## 跨平台配置
 
@@ -782,7 +784,7 @@ okenv --run checks -- -v # 如果 checks 是 commands 命令组，透传会报�
 
 枚举和正则不展开环境变量，也不去除空白。正则始终要求匹配整个值，换行匹配和 `(?s)`、`(?m)` 等模式标记见 Go `regexp` 语法。
 
-`checkEnv` 中指定的环境变量名没有额外的格式限制；在 Windows 上，变量名不区分大小写。在 macOS 和 Linux 上，设置非空工作目录会同步更新每条命令的 `PWD`（显式配置 `PWD` 时以配置值为准）。
+`checkEnv` 中指定的环境变量名没有额外的格式限制；在 Windows 上，变量名不区分大小写。在 macOS、Linux 和 FreeBSD 上，设置非空工作目录会同步更新每条命令的 `PWD`（显式配置 `PWD` 时以配置值为准）。
 
 空脚本和空命令组也会检查环境。检查在展开后内容校验通过后进行，遇到首个失败就停止。必填错误中的 `missing` 表示变量不存在，`empty` 表示值为空字符串。
 

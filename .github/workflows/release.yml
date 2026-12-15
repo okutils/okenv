@@ -3,7 +3,6 @@ name: Release
 on:
   push:
     tags:
-      - '[0-9]*'
       - 'v[0-9]*'
 
 jobs:
@@ -28,11 +27,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          version="$GITHUB_REF_NAME"
           builder="$RUNNER_TEMP/okenv"
           packages="$RUNNER_TEMP/packages"
           mkdir -p "$packages"
           go build -o "$builder" ./cmd/okenv
+
+          build_info=$("$builder" --version)
+          if [[ "$build_info" != "okenv $version "* ]]; then
+            echo "Expected release tag $version, got $build_info" >&2
+            exit 1
+          fi
 
           targets=(
             windows/amd64 windows/arm64

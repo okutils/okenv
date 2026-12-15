@@ -6,7 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"strings"
 
@@ -216,7 +215,7 @@ func build(
 			{options: config.Options, path: "options"},
 			{options: selectedBranch.Options, path: path + ".options"},
 		} {
-			if err := checkEnvironment(layer.options, layer.path, environment); err != nil {
+			if err := checkEnvironment(layer.options, layer.path, operatingSystem, environment); err != nil {
 				return nil, err
 			}
 		}
@@ -241,13 +240,13 @@ func build(
 	return executionPlan, nil
 }
 
-func checkEnvironment(options parser.Options, path string, environment []string) error {
+func checkEnvironment(options parser.Options, path, operatingSystem string, environment []string) error {
 	if len(options.CheckEnv) == 0 {
 		return nil
 	}
 	values := make(map[string]string, len(environment))
 	normalize := func(name string) string {
-		if runtime.GOOS == "windows" {
+		if operatingSystem == "windows" {
 			return strings.ToLower(name)
 		}
 		return name
